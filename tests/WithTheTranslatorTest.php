@@ -8,7 +8,7 @@ use EugeneErg\AmazonIcuI18nTranslator\AmazonTranslator;
 use EugeneErg\AmazonIcuI18nTranslator\Auth\Credentials;
 use EugeneErg\AmazonIcuI18nTranslator\Auth\StaticCredentials;
 use EugeneErg\AmazonIcuI18nTranslator\Client\AmazonClient;
-use EugeneErg\AmazonIcuI18nTranslator\Http\HttpJsonClient;
+use EugeneErg\HttpProviderIcuI18nTranslator\Http\HttpJsonClient;
 use EugeneErg\IcuI18nTranslator\Testing\InMemoryTranslator;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PHPUnit\Framework\Attributes\Test;

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests;
 
 use EugeneErg\AmazonIcuI18nTranslator\Auth\EnvironmentCredentials;
-use EugeneErg\AmazonIcuI18nTranslator\Exceptions\CredentialsException;
+use EugeneErg\HttpProviderIcuI18nTranslator\Exceptions\CredentialsException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
