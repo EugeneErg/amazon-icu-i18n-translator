@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace EugeneErg\AmazonIcuI18nTranslator\Auth;
 
-use EugeneErg\AmazonIcuI18nTranslator\Exceptions\CredentialsException;
+use EugeneErg\HttpProviderIcuI18nTranslator\Exceptions\CredentialsException;
 
 use function getenv;
 use function is_string;

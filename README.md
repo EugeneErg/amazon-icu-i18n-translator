@@ -33,7 +33,7 @@ use EugeneErg\AmazonIcuI18nTranslator\AmazonTranslator;
 use EugeneErg\AmazonIcuI18nTranslator\Auth\EnvironmentCredentials;
 use EugeneErg\AmazonIcuI18nTranslator\Client\AmazonClient;
 use EugeneErg\AmazonIcuI18nTranslator\Formality;
-use EugeneErg\AmazonIcuI18nTranslator\Http\HttpJsonClient;
+use EugeneErg\HttpProviderIcuI18nTranslator\Http\HttpJsonClient;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Symfony\Component\HttpClient\Psr18Client;
 
@@ -73,8 +73,10 @@ The IAM user or role needs `translate:TranslateText` and `translate:ListLanguage
 | `terminologies` | `[]` | names of custom terminologies, applied to every text |
 | `cache`, `cacheTtl`, `cacheKey` | none, `86400`, `amazon-icu-i18n-translator.languages` | the language list in a PSR-16 cache; without one it is asked once per object |
 
-`HttpJsonClient` takes a `RetryPolicy`: by default three attempts on 408, 429, 5xx and the throttling errors
-Amazon answers with 400, waits of 1 s, 2 s … at most 30 s. `RetryPolicy::none()` turns it off.
+`HttpJsonClient` and its `RetryPolicy` come from
+[eugene-erg/http-provider-icu-i18n-translator](https://github.com/EugeneErg/http-provider-icu-i18n-translator), shared by
+the HTTP providers: by default three attempts on 408, 429, 5xx and throttling errors, waits of 1 s, 2 s … or the
+server's `Retry-After`, at most 30 s. `RetryPolicy::none()` turns it off.
 
 ### In Laravel, Symfony, CodeIgniter and Yii
 
@@ -86,7 +88,8 @@ Put the translator in the list of providers of the integration:
 
 ## Errors
 
-Everything thrown implements `AmazonExceptionInterface`:
+Everything thrown about the service implements `ProviderExceptionInterface` (namespace
+`EugeneErg\HttpProviderIcuI18nTranslator\Exceptions`):
 
 - `TransportException`: no connection, or an HTTP error after the retries, with Amazon's error type and message
   (`UnsupportedLanguagePairException: …`, `AccessDeniedException: …`); its code is the status.
@@ -95,6 +98,17 @@ Everything thrown implements `AmazonExceptionInterface`:
 
 A direction Amazon does not translate throws the translator's `UnexpectedTranslateDirectionException`;
 `canTranslate()` tells it beforehand. The translator moves on to the next provider in every case.
+
+## Upgrading to 2.x
+
+The HTTP client, the retries, the exceptions and the placeholders moved to
+[eugene-erg/http-provider-icu-i18n-translator](https://github.com/EugeneErg/http-provider-icu-i18n-translator):
+
+- `AmazonIcuI18nTranslator\Http\HttpJsonClient` and `RetryPolicy` are `EugeneErg\HttpProviderIcuI18nTranslator\Http\…`;
+- `AmazonIcuI18nTranslator\Exceptions\…` are `EugeneErg\HttpProviderIcuI18nTranslator\Exceptions\…`, and `AmazonExceptionInterface` is
+  `ProviderExceptionInterface`; `TransportException` keeps the type of the error the service named in `$errorType`.
+
+The behaviour is the same.
 
 ## Testing
 

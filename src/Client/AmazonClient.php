@@ -8,9 +8,9 @@ use Closure;
 use DateTimeImmutable;
 use EugeneErg\AmazonIcuI18nTranslator\Auth\CredentialsProviderInterface;
 use EugeneErg\AmazonIcuI18nTranslator\Auth\SignatureV4;
-use EugeneErg\AmazonIcuI18nTranslator\Exceptions\AmazonExceptionInterface;
-use EugeneErg\AmazonIcuI18nTranslator\Exceptions\InvalidResponseException;
-use EugeneErg\AmazonIcuI18nTranslator\Http\HttpJsonClient;
+use EugeneErg\HttpProviderIcuI18nTranslator\Exceptions\InvalidResponseException;
+use EugeneErg\HttpProviderIcuI18nTranslator\Exceptions\ProviderExceptionInterface;
+use EugeneErg\HttpProviderIcuI18nTranslator\Http\HttpJsonClient;
 
 use function is_array;
 use function is_string;
@@ -28,6 +28,8 @@ final readonly class AmazonClient
 {
     private const TARGET = 'AWSShineFrontendService_20170701.';
 
+    private HttpJsonClient $http;
+
     private string $endpoint;
 
     private SignatureV4 $signature;
@@ -42,19 +44,20 @@ final readonly class AmazonClient
      * @param (Closure(): DateTimeImmutable)|null $now the time of the signature; replaced in tests
      */
     public function __construct(
-        private HttpJsonClient $http,
+        HttpJsonClient $http,
         private CredentialsProviderInterface $credentials,
         string $region,
         string|null $endpoint = null,
         Closure|null $now = null,
     ) {
+        $this->http = $http->named('Amazon Translate');
         $this->endpoint = rtrim($endpoint ?? "https://translate.{$region}.amazonaws.com", '/') . '/';
         $this->signature = new SignatureV4($region, 'translate');
         $this->now = $now ?? static fn (): DateTimeImmutable => new DateTimeImmutable();
     }
 
     /**
-     * @throws AmazonExceptionInterface
+     * @throws ProviderExceptionInterface
      */
     public function translate(TranslateRequest $request): TranslatedText
     {
@@ -74,7 +77,7 @@ final readonly class AmazonClient
      *
      * @return list<string>
      *
-     * @throws AmazonExceptionInterface
+     * @throws ProviderExceptionInterface
      */
     public function languages(): array
     {
@@ -101,7 +104,7 @@ final readonly class AmazonClient
      *
      * @return array<mixed>
      *
-     * @throws AmazonExceptionInterface
+     * @throws ProviderExceptionInterface
      */
     private function call(string $action, array $body): array
     {
@@ -115,6 +118,6 @@ final readonly class AmazonClient
             ($this->now)(),
         );
 
-        return $this->http->post($this->endpoint, $json, $headers);
+        return $this->http->postRaw($this->endpoint, $json, $headers);
     }
 }
