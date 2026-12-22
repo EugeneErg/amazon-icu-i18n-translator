@@ -12,8 +12,12 @@ use EugeneErg\AmazonIcuI18nTranslator\Client\AmazonClient;
 use EugeneErg\AmazonIcuI18nTranslator\Formality;
 use EugeneErg\AmazonIcuI18nTranslator\Languages;
 use EugeneErg\HttpProviderIcuI18nTranslator\Http\HttpJsonClient;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\SourceText;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\TranslationRequest;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\TranslationResult;
 use EugeneErg\IcuI18nTranslator\DataTransferObjects\Variable;
 use EugeneErg\IcuI18nTranslator\Exceptions\UnexpectedTranslateDirectionException;
+use EugeneErg\IcuI18nTranslator\ValueObjects\Translated;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -49,14 +53,30 @@ final class AmazonTranslatorTest extends TestCase
         return new AmazonTranslator($client, $formality, terminologies: $terminologies, cache: $cache, cacheTtl: 3600);
     }
 
+    /**
+     * @param list<list<string|Variable>> $patterns
+     */
+    private static function request(array $patterns, string|null $fromLocale, string $toLocale, string|null $context = null): TranslationRequest
+    {
+        return new TranslationRequest(array_map(static fn (array $pattern): SourceText => new SourceText($pattern, $context), $patterns), $toLocale, $fromLocale);
+    }
+
+    /**
+     * @return array<int, list<string|Variable>>
+     */
+    private static function patterns(TranslationResult $result): array
+    {
+        return array_map(static fn (Translated $translated): array => $translated->pattern, $result->translated);
+    }
+
     #[Test]
     public function variablesSurviveTheTrip(): void
     {
         $http = self::withLanguages()->reply(AmazonEcho::of(static fn (string $text): string => str_replace(['Hello', 'friends'], ['Hallo', 'Freunde'], $text)));
 
-        $translated = self::translator($http, Formality::Informal, ['brands'])->translate(['Hello ', new Variable(0), ' & friends'], 'en_US', 'de_AT');
+        $translated = self::translator($http, Formality::Informal, ['brands'])->translate(self::request([['Hello ', new Variable(0), ' & friends']], 'en_US', 'de_AT'));
 
-        $this->assertEquals(['Hallo ', new Variable(0), ' & Freunde'], $translated);
+        $this->assertEquals([['Hallo ', new Variable(0), ' & Freunde']], self::patterns($translated));
         $this->assertSame([
             'Text' => 'Hello <span translate="no">0</span> &amp; friends',
             'SourceLanguageCode' => 'en',
@@ -71,7 +91,7 @@ final class AmazonTranslatorTest extends TestCase
     {
         $http = self::withLanguages();
 
-        $this->assertEquals([new Variable(0), ' – 5'], self::translator($http)->translate([new Variable(0), ' – 5'], 'en', 'de'));
+        $this->assertEquals([[new Variable(0), ' – 5']], self::patterns(self::translator($http)->translate(self::request([[new Variable(0), ' – 5']], 'en', 'de'))));
         $this->assertCount(1, $http->requests);
     }
 
@@ -81,11 +101,11 @@ final class AmazonTranslatorTest extends TestCase
         $http = self::withLanguages()->reply(AmazonEcho::of(static fn (string $text): string => 'Hallo', 'zh-TW'))->json(['TranslatedText' => 'Hallo']);
         $translator = self::translator($http);
 
-        $first = $translator->translateWithDetect(['你好'], 'de');
-        $second = $translator->translateWithDetect(['Hello'], 'de');
+        $first = $translator->translate(self::request([['你好']], null, 'de'))->translated[0];
+        $second = $translator->translate(self::request([['Hello']], null, 'de'))->translated[0];
 
         $this->assertSame(['zh_TW', ['Hallo']], [$first->locale, $first->pattern]);
-        $this->assertSame('', $second->locale);
+        $this->assertNull($second->locale);
         $this->assertSame('auto', $http->body(1)['SourceLanguageCode']);
     }
 
@@ -105,7 +125,7 @@ final class AmazonTranslatorTest extends TestCase
     {
         $this->expectException(UnexpectedTranslateDirectionException::class);
 
-        self::translator(self::withLanguages())->translate(['Hi'], 'tlh', 'de');
+        self::translator(self::withLanguages())->translate(self::request([['Hi']], 'tlh', 'de'));
     }
 
     #[Test]
@@ -113,7 +133,7 @@ final class AmazonTranslatorTest extends TestCase
     {
         $this->expectException(UnexpectedTranslateDirectionException::class);
 
-        self::translator(self::withLanguages())->translateWithDetect(['Hi'], 'tlh');
+        self::translator(self::withLanguages())->translate(self::request([['Hi']], null, 'tlh'));
     }
 
     #[Test]

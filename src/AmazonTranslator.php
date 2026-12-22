@@ -6,19 +6,21 @@ namespace EugeneErg\AmazonIcuI18nTranslator;
 
 use EugeneErg\AmazonIcuI18nTranslator\Client\AmazonClient;
 use EugeneErg\AmazonIcuI18nTranslator\Client\TranslateRequest;
+use EugeneErg\HttpProviderIcuI18nTranslator\Batch\Answer;
+use EugeneErg\HttpProviderIcuI18nTranslator\Batch\Chunks;
+use EugeneErg\HttpProviderIcuI18nTranslator\Batch\Requests;
 use EugeneErg\HttpProviderIcuI18nTranslator\Cache\CachedValue;
 use EugeneErg\HttpProviderIcuI18nTranslator\Exceptions\ProviderExceptionInterface;
 use EugeneErg\HttpProviderIcuI18nTranslator\Languages\LocaleMatcher;
 use EugeneErg\HttpProviderIcuI18nTranslator\Markup\HtmlPlaceholders;
-use EugeneErg\HttpProviderIcuI18nTranslator\Markup\Words;
-use EugeneErg\IcuI18nTranslator\DataTransferObjects\Variable;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\TranslationRequest;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\TranslationResult;
 use EugeneErg\IcuI18nTranslator\Exceptions\UnexpectedTranslateDirectionException;
 use EugeneErg\IcuI18nTranslator\TranslatorInterface;
-use EugeneErg\IcuI18nTranslator\ValueObjects\Translated;
 use Psr\SimpleCache\CacheInterface;
 use Psr\SimpleCache\InvalidArgumentException;
 
-use function array_values;
+use function mb_strlen;
 
 /**
  * Amazon Translate as a provider of eugene-erg/icu-i18n-translator.
@@ -28,7 +30,7 @@ use function array_values;
  */
 final readonly class AmazonTranslator implements TranslatorInterface
 {
-    private HtmlPlaceholders $markup;
+    private Requests $requests;
 
     /**
      * @var CachedValue<Languages>
@@ -49,7 +51,8 @@ final readonly class AmazonTranslator implements TranslatorInterface
         int $cacheTtl = 86_400,
         string $cacheKey = 'amazon-icu-i18n-translator.languages',
     ) {
-        $this->markup = new HtmlPlaceholders();
+        // one text per request
+        $this->requests = new Requests(new HtmlPlaceholders(), new Chunks(1, 1), mb_strlen(...));
         $this->languages = new CachedValue(Languages::class, $cacheKey, $cache, $cacheTtl);
     }
 
@@ -58,37 +61,21 @@ final readonly class AmazonTranslator implements TranslatorInterface
      * @throws ProviderExceptionInterface
      * @throws UnexpectedTranslateDirectionException
      */
-    public function translate(array $pattern, string $fromLocale, string $toLocale, string|null $context = null): array
+    public function translate(TranslationRequest $request): TranslationResult
     {
         $languages = $this->languages();
-        $source = $languages->code($fromLocale);
-        $target = $languages->code($toLocale);
+        $source = $request->fromLocale === null ? null : $languages->code($request->fromLocale);
+        $target = $languages->code($request->toLocale);
 
-        if ($source === null || $target === null) {
-            throw new UnexpectedTranslateDirectionException("Amazon Translate does not translate {$fromLocale} into {$toLocale}.");
+        if ($target === null || ($source === null && $request->fromLocale !== null)) {
+            throw new UnexpectedTranslateDirectionException('Amazon Translate does not translate ' . ($request->fromLocale === null ? '' : $request->fromLocale . ' ') . 'into ' . $request->toLocale . '.');
         }
 
-        if (!Words::in($pattern)) {
-            return array_values($pattern);
-        }
+        return $this->requests->translate($request, fn (array $texts): array => array_map(function (string $text) use ($source, $target): Answer {
+            $translation = $this->client->translate($this->request($text, $target, $source));
 
-        return $this->markup->decode($this->client->translate($this->request($pattern, $target, $source))->text, $pattern);
-    }
-
-    /**
-     * @throws InvalidArgumentException
-     * @throws ProviderExceptionInterface
-     * @throws UnexpectedTranslateDirectionException
-     */
-    public function translateWithDetect(array $pattern, string $toLocale, string|null $context = null): Translated
-    {
-        $target = $this->languages()->code($toLocale) ?? throw new UnexpectedTranslateDirectionException("Amazon Translate does not translate into {$toLocale}.");
-        $translation = $this->client->translate($this->request($pattern, $target, null));
-
-        return new Translated(
-            $translation->sourceLanguage === '' ? '' : LocaleMatcher::locale($translation->sourceLanguage),
-            $this->markup->decode($translation->text, $pattern),
-        );
+            return new Answer($translation->text, $translation->sourceLanguage === '' ? null : LocaleMatcher::locale($translation->sourceLanguage));
+        }, $texts));
     }
 
     /**
@@ -112,10 +99,10 @@ final readonly class AmazonTranslator implements TranslatorInterface
     }
 
     /**
-     * @param array<string|Variable> $pattern
+     * @param string $text HTML
      */
-    private function request(array $pattern, string $target, string|null $source): TranslateRequest
+    private function request(string $text, string $target, string|null $source): TranslateRequest
     {
-        return new TranslateRequest($this->markup->encode($pattern), $target, $source, $this->formality, $this->maskProfanity, $this->brevity, $this->terminologies);
+        return new TranslateRequest($text, $target, $source, $this->formality, $this->maskProfanity, $this->brevity, $this->terminologies);
     }
 }
