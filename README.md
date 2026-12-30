@@ -136,6 +136,8 @@ sent to AWS.
 
 What the rows promise, and how to report a vulnerability: the [support policy](https://github.com/EugeneErg/.github/blob/main/SUPPORT.md) and the [security policy](https://github.com/EugeneErg/.github/blob/main/SECURITY.md).
 
+What changed in each version: [releases](https://github.com/EugeneErg/amazon-icu-i18n-translator/releases).
+
 ## License
 
 MIT
